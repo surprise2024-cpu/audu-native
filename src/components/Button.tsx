@@ -1,10 +1,10 @@
 import {
-    ActivityIndicator,
-    Pressable,
-    StyleSheet,
-    Text,
-    type StyleProp,
-    type ViewStyle,
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 
 import { Colors } from "@/constants/color";
@@ -13,10 +13,10 @@ import { FontSize, Radius, Spacing } from "@/constants/theme";
 type ButtonProps = {
   title: string;
   onPress: () => void;
-  variant: "primary" | "secondary" | "danger";
-  disabled: boolean;
-  loading: boolean;
-  style: StyleProp<ViewStyle>;
+  variant?: "primary" | "secondary" | "danger";
+  disabled?: boolean;
+  loading?: boolean;
+  style?: StyleProp<ViewStyle>;
 };
 
 export default function Button({
