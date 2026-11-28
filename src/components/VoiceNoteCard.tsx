@@ -9,10 +9,13 @@ import { VoiceNote } from "@/types/voiceNote";
 import { formatDuration } from "@/utils/formatDuration";
 import { formatDate } from "@/utils/formateDate";
 
+import type { MenuPosition } from "@/components/RecordingMenu";
+import { useRef, type ComponentRef } from "react";
+
 type VoiceNoteCardProps = {
   note: VoiceNote;
   onPlay: () => void;
-  onMenuPress: () => void;
+  onMenuPress: (position: MenuPosition) => void;
 };
 
 export default function VoiceNoteCard({
@@ -20,6 +23,19 @@ export default function VoiceNoteCard({
   onPlay,
   onMenuPress,
 }: VoiceNoteCardProps) {
+  const menuButtonRef = useRef<ComponentRef<typeof Pressable>>(null);
+
+  function handleMenuPress() {
+    menuButtonRef.current?.measureInWindow((x, y, width, height) => {
+      onMenuPress({
+        x,
+        y,
+        width,
+        height,
+      });
+    });
+  }
+
   return (
     <View style={styles.constainer}>
       <Pressable
@@ -45,8 +61,9 @@ export default function VoiceNoteCard({
         </View>
       </View>
       <Pressable
+        ref={menuButtonRef}
         style={styles.menuButton}
-        onPress={onMenuPress}
+        onPress={handleMenuPress}
         accessibilityRole="button"
         accessibilityLabel={`More options for ${note.name}`}
       >
