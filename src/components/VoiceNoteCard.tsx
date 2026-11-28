@@ -51,7 +51,7 @@ export default function VoiceNoteCard({
           {note.name}
         </Text>
 
-        <View>
+        <View style={styles.details}>
           <Text style={styles.duration} numberOfLines={1}>
             {formatDuration(note.duration)}
           </Text>
@@ -112,6 +112,7 @@ const styles = StyleSheet.create({
   },
   details: {
     flexDirection: "row",
+    flexWrap: "nowrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: Spacing.xs,
@@ -119,11 +120,14 @@ const styles = StyleSheet.create({
   duration: {
     fontSize: FontSize.xs,
     color: Colors.textSecondary,
+    includeFontPadding: false,
+    flexShrink: 0,
   },
   date: {
     flexShrink: 1,
     fontSize: FontSize.xs,
     color: Colors.textSecondary,
+    includeFontPadding: false,
     textAlign: "right",
   },
   menuButton: {
