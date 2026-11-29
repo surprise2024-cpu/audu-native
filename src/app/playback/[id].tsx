@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-
-import { Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 
 import Slider from "@react-native-community/slider";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,12 +14,16 @@ import RecordingMenu, { type MenuPosition } from "@/components/RecordingMenu";
 import ScreenHeader from "@/components/ScreenHeader";
 
 import { Colors } from "@/constants/color";
-
-import { sampleRecordings } from "@/data/sampleRecordings";
+import {
+  deleteVoiceNote,
+  getVoiceNotes,
+  renameVoiceNote,
+} from "@/services/voiceNoteStorage";
+import { playbackStyles as styles } from "@/styles/playbackStyles";
+import type { VoiceNote } from "@/types/voiceNote";
+import { deleteAudioFile } from "@/utils/audioFile";
 import { formatDuration } from "@/utils/formatDuration";
 import { formatDate } from "@/utils/formateDate";
-
-import { playbackStyles as styles } from "@/styles/playbackStyles";
 
 const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -32,24 +35,44 @@ export default function PlaybackScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
 
+  const [note, setNote] = useState<VoiceNote | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [position, setPosition] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
 
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
-
   const [showMenu, setShowMenu] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  const [renamedNote, setRenamedNote] = useState<string | null>(null);
-
-  const note = sampleRecordings.find((recording) => recording.id === id);
-
   const duration = note?.duration ?? 0;
-
   const hasEnded = position >= duration;
   const isPlaybackActive = isPlaying && !hasEnded;
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadNote() {
+      try {
+        const recordings = await getVoiceNotes();
+        const savedNote = recordings.find((recording) => recording.id === id);
+
+        if (isMounted) setNote(savedNote ?? null);
+      } catch (error) {
+        console.error("Loading playback recording failed:", error);
+        Alert.alert("Unable to load recording", "Please try again.");
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+
+    void loadNote();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
 
   useEffect(() => {
     if (!isPlaybackActive || duration <= 0) return;
@@ -63,25 +86,8 @@ export default function PlaybackScreen() {
     return () => clearInterval(interval);
   }, [isPlaybackActive, playbackSpeed, duration]);
 
-  if (!note) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <ScreenHeader title="Now playing" onBack={() => router.back()} />
-
-        <View style={styles.content}>
-          <Text style={styles.name}>Recording not found</Text>
-
-          <Button title="Return home" onPress={() => router.replace("/")} />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   function handleSeek(value: number) {
-    if (hasEnded) {
-      setIsPlaying(false);
-    }
-
+    if (hasEnded) setIsPlaying(false);
     setPosition(Math.max(0, Math.min(value, duration)));
   }
 
@@ -98,10 +104,7 @@ export default function PlaybackScreen() {
   }
 
   function handleRewind() {
-    if (hasEnded) {
-      setIsPlaying(false);
-    }
-
+    if (hasEnded) setIsPlaying(false);
     setPosition((previous) => Math.max(0, previous - 10));
   }
 
@@ -112,10 +115,7 @@ export default function PlaybackScreen() {
   function handleSpeedChange() {
     setPlaybackSpeed((previous) => {
       const currentIndex = PLAYBACK_SPEEDS.indexOf(previous);
-
-      const nextIndex = (currentIndex + 1) % PLAYBACK_SPEEDS.length;
-
-      return PLAYBACK_SPEEDS[nextIndex];
+      return PLAYBACK_SPEEDS[(currentIndex + 1) % PLAYBACK_SPEEDS.length];
     });
   }
 
@@ -124,42 +124,80 @@ export default function PlaybackScreen() {
     setShowMenu(true);
   }
 
-  function handleCloseMenu() {
-    setShowMenu(false);
-  }
-
   function handleRenamePress() {
     setShowRenameModal(true);
   }
 
   function handleSharePress() {
-    console.log("Share:", renamedNote ?? note?.name);
+    if (note) console.log("Share:", note.name);
   }
 
-  function handleDeletePress() {
-    setShowDeleteModal(true);
+  async function handleRename(name: string) {
+    if (!note) return;
+
+    try {
+      await renameVoiceNote(note.id, name);
+      setNote((previous) =>
+        previous
+          ? {
+              ...previous,
+              name: name.trim(),
+              updatedAt: new Date().toISOString(),
+            }
+          : previous,
+      );
+      setShowRenameModal(false);
+    } catch (error) {
+      console.error("Renaming recording failed:", error);
+      Alert.alert("Rename failed", "The recording could not be renamed.");
+    }
   }
 
-  function handleRename(name: string) {
-    setRenamedNote(name);
-    setShowRenameModal(false);
-  }
+  async function handleDelete() {
+    if (!note) return;
 
-  function handleCancelRename() {
-    setShowRenameModal(false);
-  }
-
-  function handleDelete() {
     setIsPlaying(false);
-    setShowDeleteModal(false);
 
-    console.log("Delete recording:", id);
+    try {
+      await deleteVoiceNote(note.id);
 
-    router.back();
+      try {
+        deleteAudioFile(note.uri);
+      } catch (error) {
+        console.error("Recording file cleanup failed:", error);
+        Alert.alert(
+          "Recording removed",
+          "The recording was removed from your list, but its audio file could not be deleted.",
+        );
+      }
+
+      setShowDeleteModal(false);
+      router.replace("/");
+    } catch (error) {
+      console.error("Deleting recording failed:", error);
+      Alert.alert("Delete failed", "The recording could not be deleted.");
+    }
   }
 
-  function handleCancelDelete() {
-    setShowDeleteModal(false);
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScreenHeader title="Now playing" onBack={() => router.back()} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!note) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScreenHeader title="Now playing" onBack={() => router.back()} />
+
+        <View style={styles.content}>
+          <Text style={styles.name}>Recording not found</Text>
+          <Button title="Return home" onPress={() => router.replace("/")} />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -177,9 +215,8 @@ export default function PlaybackScreen() {
 
         <View style={styles.details}>
           <Text style={styles.name} numberOfLines={2}>
-            {renamedNote ?? note.name}
+            {note.name}
           </Text>
-
           <Text style={styles.date}>{formatDate(note.createdAt)}</Text>
         </View>
       </View>
@@ -201,7 +238,6 @@ export default function PlaybackScreen() {
 
           <View style={styles.timestamps}>
             <Text style={styles.time}>{formatDuration(position)}</Text>
-
             <Text style={styles.time}>{formatDuration(note.duration)}</Text>
           </View>
         </View>
@@ -219,24 +255,24 @@ export default function PlaybackScreen() {
       <RecordingMenu
         visible={showMenu}
         position={menuPosition}
-        onClose={handleCloseMenu}
+        onClose={() => setShowMenu(false)}
         onRename={handleRenamePress}
         onShare={handleSharePress}
-        onDelete={handleDeletePress}
+        onDelete={() => setShowDeleteModal(true)}
       />
 
       <NameModal
         visible={showRenameModal}
         mode="rename"
-        initialName={renamedNote ?? note.name}
-        onCancel={handleCancelRename}
+        initialName={note.name}
+        onCancel={() => setShowRenameModal(false)}
         onSave={handleRename}
       />
 
       <ConfirmModal
         visible={showDeleteModal}
         mode="delete"
-        onCancel={handleCancelDelete}
+        onCancel={() => setShowDeleteModal(false)}
         onConfirm={handleDelete}
       />
     </SafeAreaView>
