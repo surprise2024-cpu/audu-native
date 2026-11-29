@@ -143,7 +143,12 @@ export default function HomeScreen() {
           renderItem={({ item }) => (
             <VoiceNoteCard
               note={item}
-              onPlay={() => {}}
+              onPlay={() =>
+                router.push({
+                  pathname: "/playback/[id]",
+                  params: { id: item.id },
+                })
+              }
               onMenuPress={(position) => handleMenuPress(item, position)}
             />
           )}
