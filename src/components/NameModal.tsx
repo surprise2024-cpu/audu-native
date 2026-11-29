@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 import Button from "@/components/Button";
@@ -27,7 +27,18 @@ type NameModalProps = {
   onSave: (name: string) => void;
 };
 
-export default function NameModal({
+export default function NameModal(props: NameModalProps) {
+  if (!props.visible) return null;
+
+  return (
+    <NameModalContent
+      key={`${props.mode}-${props.initialName ?? ""}`}
+      {...props}
+    />
+  );
+}
+
+function NameModalContent({
   visible,
   mode,
   initialName = "",
@@ -41,14 +52,6 @@ export default function NameModal({
   const [isFocused, setIsFocused] = useState(false);
 
   const isRename = mode === "rename";
-
-  useEffect(() => {
-    if (visible) {
-      setName(initialName);
-      setError("");
-      setIsFocused(false);
-    }
-  }, [visible, initialName]);
 
   function handleSave() {
     if (loading) return;
@@ -119,7 +122,7 @@ export default function NameModal({
               placeholderTextColor={Colors.placeholder}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
-              editable={loading}
+              editable={!loading}
               autoCapitalize="sentences"
               returnKeyType="done"
               onSubmitEditing={handleSave}
@@ -165,6 +168,7 @@ const styles = StyleSheet.create({
     maxWidth: 360,
     backgroundColor: Colors.surface,
     borderRadius: Radius.xl,
+    padding: Spacing.xl,
     gap: Spacing.md,
   },
   title: {
@@ -187,7 +191,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: Radius.md,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.sm,
+    fontSize: FontSize.md,
     color: Colors.text,
   },
   focused: {
