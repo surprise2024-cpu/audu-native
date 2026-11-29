@@ -39,7 +39,7 @@ export default function Button({
         disabled: disabled || loading,
         busy: loading,
       }}
-      style={(pressed) => [
+      style={({ pressed }) => [
         styles.button,
         styles[variant],
         style,
