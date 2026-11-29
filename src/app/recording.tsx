@@ -9,8 +9,12 @@ import NameModal from "@/components/NameModal";
 import RecordingControls from "@/components/RecordingControls";
 import ScreenHeader from "@/components/ScreenHeader";
 import { useRecorder } from "@/hooks/useAudioRecording";
+import {
+  getNextRecordingName,
+  saveVoiceNote,
+} from "@/services/voiceNoteStorage";
 import { recordingStyles as styles } from "@/styles/recordingStyles";
-import { deleteAudioFile } from "@/utils/audioFile";
+import { deleteAudioFile, isValidAudioFile } from "@/utils/audioFile";
 import { formatDuration } from "@/utils/formatDuration";
 
 type RecordingStatus =
@@ -35,6 +39,8 @@ export default function RecordingScreen() {
   const [status, setStatus] = useState<RecordingStatus>("starting");
   const [audioUri, setAudioUri] = useState<string | null>(null);
   const [finalDuration, setFinalDuration] = useState(0);
+  const [defaultName, setDefaultName] = useState("note-1");
+  const [isSaving, setIsSaving] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
@@ -63,9 +69,9 @@ export default function RecordingScreen() {
   }, [startRecording]);
 
   const handleDiscardPress = useCallback(() => {
-    if (isBusy || isStarting) return;
+    if (isBusy || isSaving || isStarting) return;
     setShowDiscardModal(true);
-  }, [isBusy, isStarting]);
+  }, [isBusy, isSaving, isStarting]);
 
   useFocusEffect(
     useCallback(() => {
@@ -80,6 +86,22 @@ export default function RecordingScreen() {
       return () => subscription.remove();
     }, [handleDiscardPress]),
   );
+
+  async function handleOpenSave() {
+    if (!audioUri || !isStopped || isSaving) return;
+
+    try {
+      const nextName = await getNextRecordingName();
+      setDefaultName(nextName);
+      setShowSaveModal(true);
+    } catch (error) {
+      console.error("Unable to prepare recording name:", error);
+      Alert.alert(
+        "Unable to save",
+        "Could not prepare a recording name. Please try again.",
+      );
+    }
+  }
 
   function handlePauseResume() {
     if (!canPauseResume) return;
@@ -107,32 +129,52 @@ export default function RecordingScreen() {
     }
 
     setStatus("stopped");
-    setShowSaveModal(true);
+
+    try {
+      const nextName = await getNextRecordingName();
+      setDefaultName(nextName);
+      setShowSaveModal(true);
+    } catch (error) {
+      console.error("Unable to prepare recording name:", error);
+      Alert.alert(
+        "Unable to save",
+        "Your recording was captured, but its name could not be prepared. Tap Save to try again.",
+      );
+    }
   }
 
-  function handleSave(name: string) {
-    if (!audioUri) return;
+  async function handleSave(name: string) {
+    if (!audioUri || isSaving) return;
 
-    console.log("Recording name:", name);
-    console.log("Recording duration:", finalDuration);
-    console.log("Recording URI:", audioUri);
+    if (!isValidAudioFile(audioUri)) {
+      Alert.alert("Save failed", "The recording file could not be found.");
+      return;
+    }
 
-    setShowSaveModal(false);
+    setIsSaving(true);
 
-    Alert.alert(
-      "Recording captured",
-      "Permanent saving will be available in the next phase.",
-      [{ text: "OK", onPress: () => router.back() }],
-      { cancelable: false },
-    );
+    try {
+      await saveVoiceNote(name, audioUri, finalDuration);
+      setShowSaveModal(false);
+      router.back();
+    } catch (error) {
+      console.error("Saving recording failed:", error);
+      Alert.alert(
+        "Save failed",
+        "Your recording could not be saved. Please try again.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   function handleCancelSave() {
+    if (isSaving) return;
     setShowSaveModal(false);
   }
 
   async function handleDiscard() {
-    if (isBusy) return;
+    if (isBusy || isSaving) return;
 
     let uri = audioUri;
 
@@ -196,7 +238,7 @@ export default function RecordingScreen() {
       </View>
 
       <RecordingControls
-        isBusy={isBusy}
+        isBusy={isBusy || isSaving}
         isStarting={isStarting}
         isStopped={isStopped}
         isPaused={isPaused}
@@ -204,14 +246,14 @@ export default function RecordingScreen() {
         canPauseResume={canPauseResume}
         onDiscard={handleDiscardPress}
         onStop={handleStop}
-        onSave={() => setShowSaveModal(true)}
+        onSave={() => void handleOpenSave()}
         onPauseResume={handlePauseResume}
       />
 
       <NameModal
         visible={showSaveModal}
         mode="save"
-        defaultName="note-1"
+        defaultName={defaultName}
         onCancel={handleCancelSave}
         onSave={handleSave}
       />
@@ -219,7 +261,7 @@ export default function RecordingScreen() {
       <ConfirmModal
         visible={showDiscardModal}
         mode="discard"
-        loading={isBusy}
+        loading={isBusy || isSaving}
         onCancel={handleCancelDiscard}
         onConfirm={handleDiscard}
       />
