@@ -19,8 +19,12 @@ import NameModal from "@/components/NameModal";
 import type { VoiceNote } from "@/types/voiceNote";
 import { useRouter } from "expo-router";
 
+import useAudioRecording from "@/hooks/useAudioRecording";
+
 export default function HomeScreen() {
   const router = useRouter();
+
+  const { isRequesting, requestPermission } = useAudioRecording();
 
   const [search, setSearch] = useState("");
   const [recordings, setRecordings] = useState(sampleRecordings);
@@ -63,6 +67,14 @@ export default function HomeScreen() {
     if (!selectedNote) return;
 
     setShowDeleteModal(true);
+  }
+
+  async function handleNewRecording() {
+    const granted = await requestPermission();
+
+    if (granted) {
+      router.push("/recording");
+    }
   }
 
   function handleRename(name: string) {
@@ -165,9 +177,10 @@ export default function HomeScreen() {
         <Pressable
           style={({ pressed }) => [
             styles.recordButton,
-            pressed && styles.pressed,
+            (pressed || isRequesting) && styles.pressed,
           ]}
-          onPress={() => router.push("/recording")}
+          onPress={handleNewRecording}
+          disabled={isRequesting}
           accessibilityRole="button"
           accessibilityLabel="New recording"
         >
