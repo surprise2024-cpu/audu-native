@@ -191,10 +191,18 @@ export function useRecorder() {
       setIsBusy(true);
 
       try {
+        // Capture duration BEFORE stopping the recorder.
+        const statusDuration = recorder.getStatus().durationMillis / 1000;
+        const currentTime = recorder.currentTime;
+
+        const duration = Math.max(
+          Number.isFinite(statusDuration) ? statusDuration : 0,
+          Number.isFinite(currentTime) ? currentTime : 0,
+        );
+
         await recorder.stop();
 
         const uri = recorder.uri;
-        const duration = recorder.getStatus().durationMillis / 1000;
 
         try {
           await setAudioModeAsync({ allowsRecording: false });
