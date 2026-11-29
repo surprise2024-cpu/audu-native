@@ -255,8 +255,9 @@ const styles = StyleSheet.create({
     gap: Spacing.xxl,
   },
   artwork: {
-    width: 200,
-    height: 200,
+    width: "100%",
+    maxWidth: 200,
+    aspectRatio: 1,
     borderRadius: Radius.xl,
     backgroundColor: Colors.primaryLight,
     alignItems: "center",
