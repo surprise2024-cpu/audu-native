@@ -1,26 +1,27 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Check, Pause, Play, Square, Trash2 } from "lucide-react-native";
+import { useCallback, useEffect, useState } from "react";
 
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AudioWaveform from "@/components/AudioWaveform";
-import ScreenHeader from "@/components/ScreenHeader";
-
 import ConfirmModal from "@/components/ConfirmModal";
 import NameModal from "@/components/NameModal";
+import ScreenHeader from "@/components/ScreenHeader";
+
 import { Colors } from "@/constants/color";
 import { FontSize, Radius, Spacing } from "@/constants/theme";
+
 import { formatDuration } from "@/utils/formatDuration";
-import { useEffect, useState } from "react";
 
 type RecordingStatus = "recording" | "paused" | "stopped";
 
 export default function RecordingScreen() {
   const router = useRouter();
-  const [status, setStatus] = useState<RecordingStatus>("recording");
 
+  const [status, setStatus] = useState<RecordingStatus>("recording");
   const [duration, setDuration] = useState(0);
 
   const isRecording = status === "recording";
@@ -39,6 +40,21 @@ export default function RecordingScreen() {
 
     return () => clearInterval(interval);
   }, [isRecording]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          setShowDiscardModal(true);
+
+          return true;
+        },
+      );
+
+      return () => subscription.remove();
+    }, []),
+  );
 
   function handlePauseResume() {
     if (isStopped) return;
@@ -84,6 +100,7 @@ export default function RecordingScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScreenHeader title="New recording" onBack={handleDiscardPress} />
+
       <View style={styles.content}>
         <View style={styles.status}>
           <View
@@ -171,6 +188,7 @@ export default function RecordingScreen() {
           </Text>
         </View>
       </View>
+
       <NameModal
         visible={showSaveModal}
         mode="save"
@@ -236,11 +254,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxl,
   },
   control: {
-    width: 80,
+    flex: 1,
     alignItems: "center",
     gap: Spacing.sm,
   },
