@@ -1,4 +1,4 @@
-import { Pause, Play, RotateCw } from "lucide-react-native";
+import { Pause, Play, RotateCcw, RotateCw } from "lucide-react-native";
 
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -35,13 +35,13 @@ export default function AudioControls({
 
       <Pressable
         style={styles.controlButton}
-        onPress={onForward}
+        onPress={onRewind}
         accessibilityRole="button"
-        accessibilityLabel="Forward 10 seconds"
+        accessibilityLabel="Rewind 10 seconds"
       >
         <View style={styles.skipIcon}>
-          <RotateCw size={32} color={Colors.text} />
-          <Text style={styles.skipText}>+10</Text>
+          <RotateCcw size={32} color={Colors.text} />
+          <Text style={styles.skipText}>-10</Text>
         </View>
       </Pressable>
       <Pressable
@@ -63,9 +63,10 @@ export default function AudioControls({
         accessibilityRole="button"
         accessibilityLabel="Forward 10 seconds"
       >
-        <RotateCw size={20} color={Colors.text} />
-
-        <Text style={styles.skipText}>10</Text>
+        <View style={styles.skipIcon}>
+          <RotateCw size={32} color={Colors.text} />
+          <Text style={styles.skipText}>+10</Text>
+        </View>
       </Pressable>
 
       <View style={styles.controlButton} />
