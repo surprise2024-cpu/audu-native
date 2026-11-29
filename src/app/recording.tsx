@@ -1,95 +1,159 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { Check, Pause, Play, Square, Trash2 } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
-
-import { BackHandler, Pressable, Text, View } from "react-native";
-
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, BackHandler, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AudioWaveform from "@/components/AudioWaveform";
 import ConfirmModal from "@/components/ConfirmModal";
 import NameModal from "@/components/NameModal";
+import RecordingControls from "@/components/RecordingControls";
 import ScreenHeader from "@/components/ScreenHeader";
-
-import { Colors } from "@/constants/color";
-
+import { useRecorder } from "@/hooks/useAudioRecording";
+import { recordingStyles as styles } from "@/styles/recordingStyles";
+import { deleteAudioFile } from "@/utils/audioFile";
 import { formatDuration } from "@/utils/formatDuration";
 
-import { recordingStyles as styles } from "@/styles/recordingStyles";
-
-type RecordingStatus = "recording" | "paused" | "stopped";
+type RecordingStatus =
+  | "starting"
+  | "recording"
+  | "paused"
+  | "stopped"
+  | "error";
 
 export default function RecordingScreen() {
   const router = useRouter();
 
-  const [status, setStatus] = useState<RecordingStatus>("recording");
-  const [duration, setDuration] = useState(0);
+  const {
+    isBusy,
+    duration,
+    startRecording,
+    pauseRecording,
+    resumeRecording,
+    stopRecording,
+  } = useRecorder();
 
-  const isRecording = status === "recording";
-  const isPaused = status === "paused";
-  const isStopped = status === "stopped";
-
+  const [status, setStatus] = useState<RecordingStatus>("starting");
+  const [audioUri, setAudioUri] = useState<string | null>(null);
+  const [finalDuration, setFinalDuration] = useState(0);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
+  const hasStartedRef = useRef(false);
+
+  const isStarting = status === "starting";
+  const isRecording = status === "recording";
+  const isPaused = status === "paused";
+  const isStopped = status === "stopped";
+  const hasError = status === "error";
+
+  const displayedDuration = isStopped ? finalDuration : duration;
+  const canPauseResume = !isBusy && (isRecording || isPaused);
+
   useEffect(() => {
-    if (!isRecording) return;
+    if (hasStartedRef.current) return;
 
-    const interval = setInterval(() => {
-      setDuration((previous) => previous + 1);
-    }, 1000);
+    hasStartedRef.current = true;
 
-    return () => clearInterval(interval);
-  }, [isRecording]);
+    async function initializeRecording() {
+      const started = await startRecording();
+      setStatus(started ? "recording" : "error");
+    }
+
+    void initializeRecording();
+  }, [startRecording]);
+
+  const handleDiscardPress = useCallback(() => {
+    if (isBusy || isStarting) return;
+    setShowDiscardModal(true);
+  }, [isBusy, isStarting]);
 
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
         "hardwareBackPress",
         () => {
-          setShowDiscardModal(true);
-
+          handleDiscardPress();
           return true;
         },
       );
 
       return () => subscription.remove();
-    }, []),
+    }, [handleDiscardPress]),
   );
 
   function handlePauseResume() {
-    if (isStopped) return;
+    if (!canPauseResume) return;
 
-    setStatus((previous) =>
-      previous === "recording" ? "paused" : "recording",
-    );
+    if (isRecording && pauseRecording()) {
+      setStatus("paused");
+    } else if (isPaused && resumeRecording()) {
+      setStatus("recording");
+    }
   }
 
-  function handleStop() {
-    if (isStopped) return;
+  async function handleStop() {
+    if (isBusy || (!isRecording && !isPaused)) return;
+
+    const result = await stopRecording();
+    if (!result) return;
+
+    setAudioUri(result.uri);
+    setFinalDuration(result.duration);
+
+    if (!result.isValid) {
+      setStatus("error");
+      Alert.alert("Recording error", "No valid audio file was captured.");
+      return;
+    }
 
     setStatus("stopped");
     setShowSaveModal(true);
   }
 
   function handleSave(name: string) {
+    if (!audioUri) return;
+
     console.log("Recording name:", name);
-    console.log("Recording duration:", duration);
+    console.log("Recording duration:", finalDuration);
+    console.log("Recording URI:", audioUri);
 
     setShowSaveModal(false);
-    router.back();
+
+    Alert.alert(
+      "Recording captured",
+      "Permanent saving will be available in the next phase.",
+      [{ text: "OK", onPress: () => router.back() }],
+      { cancelable: false },
+    );
   }
 
   function handleCancelSave() {
     setShowSaveModal(false);
   }
 
-  function handleDiscardPress() {
-    setShowDiscardModal(true);
-  }
+  async function handleDiscard() {
+    if (isBusy) return;
 
-  function handleDiscard() {
-    setStatus("stopped");
+    let uri = audioUri;
+
+    if (isRecording || isPaused) {
+      const result = await stopRecording();
+      if (!result) return;
+
+      uri = result.uri;
+      setAudioUri(uri);
+      setFinalDuration(result.duration);
+      setStatus("stopped");
+    }
+
+    try {
+      if (uri) deleteAudioFile(uri);
+    } catch (error) {
+      console.error("Discard failed:", error);
+      Alert.alert("Discard failed", "Unable to delete the recording.");
+      return;
+    }
+
     setShowDiscardModal(false);
     router.back();
   }
@@ -114,81 +178,35 @@ export default function RecordingScreen() {
               !isRecording && styles.inactiveStatusText,
             ]}
           >
-            {isRecording ? "Recording" : isPaused ? "Paused" : "Stopped"}
+            {isStarting
+              ? "Preparing..."
+              : hasError
+                ? "Recording unavailable"
+                : isRecording
+                  ? "Recording"
+                  : isPaused
+                    ? "Paused"
+                    : "Stopped"}
           </Text>
         </View>
 
-        <Text style={styles.timer}>{formatDuration(duration)}</Text>
+        <Text style={styles.timer}>{formatDuration(displayedDuration)}</Text>
 
         <AudioWaveform height={100} />
       </View>
 
-      <View style={styles.controls}>
-        <View style={styles.control}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              styles.discardButton,
-              pressed && styles.pressed,
-            ]}
-            onPress={handleDiscardPress}
-            accessibilityRole="button"
-            accessibilityLabel="Discard recording"
-          >
-            <Trash2 size={22} color={Colors.danger} />
-          </Pressable>
-
-          <Text style={styles.controlLabel}>Discard</Text>
-        </View>
-
-        <View style={styles.control}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.stopButton,
-              isStopped && styles.saveButton,
-              pressed && styles.pressed,
-            ]}
-            onPress={isStopped ? () => setShowSaveModal(true) : handleStop}
-            accessibilityRole="button"
-            accessibilityLabel={isStopped ? "Save recording" : "Stop recording"}
-          >
-            {isStopped ? (
-              <Check size={28} color={Colors.surface} />
-            ) : (
-              <Square size={26} color={Colors.surface} fill={Colors.surface} />
-            )}
-          </Pressable>
-
-          <Text style={styles.controlLabel}>{isStopped ? "Save" : "Stop"}</Text>
-        </View>
-
-        <View style={styles.control}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              styles.pauseButton,
-              pressed && styles.pressed,
-              isStopped && styles.disabledButton,
-            ]}
-            onPress={handlePauseResume}
-            disabled={isStopped}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isPaused ? "Resume recording" : "Pause recording"
-            }
-          >
-            {isPaused ? (
-              <Play size={22} color={Colors.primary} />
-            ) : (
-              <Pause size={22} color={Colors.primary} />
-            )}
-          </Pressable>
-
-          <Text style={styles.controlLabel}>
-            {isPaused ? "Resume" : "Pause"}
-          </Text>
-        </View>
-      </View>
+      <RecordingControls
+        isBusy={isBusy}
+        isStarting={isStarting}
+        isStopped={isStopped}
+        isPaused={isPaused}
+        hasError={hasError}
+        canPauseResume={canPauseResume}
+        onDiscard={handleDiscardPress}
+        onStop={handleStop}
+        onSave={() => setShowSaveModal(true)}
+        onPauseResume={handlePauseResume}
+      />
 
       <NameModal
         visible={showSaveModal}
@@ -201,6 +219,7 @@ export default function RecordingScreen() {
       <ConfirmModal
         visible={showDiscardModal}
         mode="discard"
+        loading={isBusy}
         onCancel={handleCancelDiscard}
         onConfirm={handleDiscard}
       />
