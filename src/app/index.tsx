@@ -8,13 +8,102 @@ import { sampleRecordings } from "@/data/sampleRecordings";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import EmptyState from "@/components/EmptyState";
+import RecordingMenu, { type MenuPosition } from "@/components/RecordingMenu";
 import SearchInput from "@/components/SearchInput";
 import { Colors } from "@/constants/color";
 import { FontSize, Radius, Spacing } from "@/constants/theme";
 
+import ConfirmModal from "@/components/ConfirmModal";
+import NameModal from "@/components/NameModal";
+import type { VoiceNote } from "@/types/voiceNote";
+import { useRouter } from "expo-router";
+
 export default function HomeScreen() {
+  const router = useRouter();
+
   const [search, setSearch] = useState("");
   const [recordings, setRecordings] = useState(sampleRecordings);
+
+  const filteredRecordings = recordings.filter((note) =>
+    note.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
+  const [selectedNote, setSelectedNote] = useState<VoiceNote | null>(null);
+
+  const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
+
+  const [showMenu, setShowMenu] = useState(false);
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  function handleMenuPress(note: VoiceNote, position: MenuPosition) {
+    setSelectedNote(note);
+    setMenuPosition(position);
+    setShowMenu(true);
+  }
+
+  function handleCloseMenu() {
+    setShowMenu(false);
+  }
+
+  function handleRenamePress() {
+    if (!selectedNote) return;
+
+    setShowRenameModal(true);
+  }
+
+  function handleSharePress() {
+    if (!selectedNote) return;
+
+    console.log("Share:", selectedNote.name);
+  }
+
+  function handleDeletePress() {
+    if (!selectedNote) return;
+
+    setShowDeleteModal(true);
+  }
+
+  function handleRename(name: string) {
+    if (!selectedNote) return;
+
+    setRecordings((previous) =>
+      previous.map((note) =>
+        note.id === selectedNote.id
+          ? {
+              ...note,
+              name,
+              updatedAt: new Date().toISOString(),
+            }
+          : note,
+      ),
+    );
+
+    setShowRenameModal(false);
+    setSelectedNote(null);
+  }
+
+  function handleCancelRename() {
+    setShowRenameModal(false);
+    setSelectedNote(null);
+  }
+
+  function handleDelete() {
+    if (!selectedNote) return;
+
+    setRecordings((previous) =>
+      previous.filter((note) => note.id !== selectedNote.id),
+    );
+
+    setShowDeleteModal(false);
+    setSelectedNote(null);
+  }
+
+  function handleCancelDelete() {
+    setShowDeleteModal(false);
+    setSelectedNote(null);
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -43,8 +132,11 @@ export default function HomeScreen() {
 
         <FlatList
           style={styles.recordings}
-          contentContainerStyle={styles.recordingList}
-          data={recordings}
+          contentContainerStyle={[
+            styles.recordingList,
+            filteredRecordings.length === 0 && styles.emptyList,
+          ]}
+          data={filteredRecordings}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -52,9 +144,14 @@ export default function HomeScreen() {
             <VoiceNoteCard
               note={item}
               onPlay={() => {}}
-              onMenuPress={() => {}}
+              onMenuPress={(position) => handleMenuPress(item, position)}
             />
           )}
+          ListEmptyComponent={
+            <EmptyState
+              variant={recordings.length === 0 ? "recordings" : "search"}
+            />
+          }
         />
       </View>
 
@@ -64,12 +161,35 @@ export default function HomeScreen() {
             styles.recordButton,
             pressed && styles.pressed,
           ]}
+          onPress={() => router.push("/recording")}
           accessibilityRole="button"
           accessibilityLabel="New recording"
         >
           <Mic size={28} color={Colors.surface} />
         </Pressable>
       </View>
+      <RecordingMenu
+        visible={showMenu}
+        position={menuPosition}
+        onClose={handleCloseMenu}
+        onRename={handleRenamePress}
+        onShare={handleSharePress}
+        onDelete={handleDeletePress}
+      />
+      <NameModal
+        visible={showRenameModal}
+        mode="rename"
+        initialName={selectedNote?.name ?? ""}
+        onCancel={handleCancelRename}
+        onSave={handleRename}
+      />
+
+      <ConfirmModal
+        visible={showDeleteModal}
+        mode="delete"
+        onCancel={handleCancelDelete}
+        onConfirm={handleDelete}
+      />
     </SafeAreaView>
   );
 }
@@ -124,6 +244,9 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     paddingHorizontal: 2,
     paddingTop: 2,
+  },
+  emptyList: {
+    flexGrow: 1,
   },
   footer: {
     alignItems: "center",
