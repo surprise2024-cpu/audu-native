@@ -8,7 +8,7 @@ import { FontSize, Spacing } from "@/constants/theme";
 type ScreenHeaderProps = {
   title: string;
   onBack: () => void;
-  onMenuPress: () => void;
+  onMenuPress?: () => void;
 };
 
 export default function ScreenHeader({
