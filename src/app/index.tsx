@@ -114,6 +114,7 @@ export default function HomeScreen() {
 
         <Pressable
           style={styles.headerButton}
+          onPress={() => router.push("/help")}
           accessibilityRole="button"
           accessibilityLabel="Help and support"
         >
