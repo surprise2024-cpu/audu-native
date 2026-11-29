@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import Slider from "@react-native-community/slider";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,11 +15,12 @@ import RecordingMenu, { type MenuPosition } from "@/components/RecordingMenu";
 import ScreenHeader from "@/components/ScreenHeader";
 
 import { Colors } from "@/constants/color";
-import { FontSize, Radius, Spacing } from "@/constants/theme";
 
 import { sampleRecordings } from "@/data/sampleRecordings";
 import { formatDuration } from "@/utils/formatDuration";
 import { formatDate } from "@/utils/formateDate";
+
+import { playbackStyles as styles } from "@/styles/playbackStyles";
 
 const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -241,67 +242,3 @@ export default function PlaybackScreen() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
-  },
-  content: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xxl,
-  },
-  artwork: {
-    width: "100%",
-    maxWidth: 200,
-    aspectRatio: 1,
-    borderRadius: Radius.xl,
-    backgroundColor: Colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.xxl,
-  },
-  details: {
-    width: "100%",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  name: {
-    fontSize: FontSize.xl,
-    fontWeight: "600",
-    color: Colors.text,
-    textAlign: "center",
-  },
-  date: {
-    fontSize: FontSize.sm,
-    color: Colors.textSecondary,
-    textAlign: "center",
-  },
-  footer: {
-    width: "100%",
-    maxWidth: 400,
-    alignSelf: "center",
-    gap: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-  },
-  progress: {
-    gap: Spacing.xs,
-  },
-  slider: {
-    width: "100%",
-    height: 40,
-  },
-  timestamps: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.sm,
-  },
-  time: {
-    fontSize: FontSize.xs,
-    color: Colors.textSecondary,
-    fontVariant: ["tabular-nums"],
-  },
-});
