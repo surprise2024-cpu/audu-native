@@ -1,14 +1,16 @@
 import { ArrowLeft, EllipsisVertical } from "lucide-react-native";
+import { useRef, type ComponentRef } from "react";
 
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import type { MenuPosition } from "@/components/RecordingMenu";
 import { Colors } from "@/constants/color";
 import { FontSize, Spacing } from "@/constants/theme";
 
 type ScreenHeaderProps = {
   title: string;
   onBack: () => void;
-  onMenuPress?: () => void;
+  onMenuPress?: (position: MenuPosition) => void;
 };
 
 export default function ScreenHeader({
@@ -16,6 +18,19 @@ export default function ScreenHeader({
   onBack,
   onMenuPress,
 }: ScreenHeaderProps) {
+  const menuButtonRef = useRef<ComponentRef<typeof Pressable>>(null);
+
+  function handleMenuPress() {
+    menuButtonRef.current?.measureInWindow((x, y, width, height) => {
+      onMenuPress?.({
+        x,
+        y,
+        width,
+        height,
+      });
+    });
+  }
+
   return (
     <View style={styles.container}>
       <Pressable
@@ -33,7 +48,8 @@ export default function ScreenHeader({
 
       {onMenuPress ? (
         <Pressable
-          onPress={onMenuPress}
+          ref={menuButtonRef}
+          onPress={handleMenuPress}
           style={styles.iconButton}
           accessibilityRole="button"
           accessibilityLabel="More options"
