@@ -34,7 +34,14 @@
           "imageWidth": 76
         }
       ],
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Audu Native to access your microphone to record voice notes.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false
+        }
+      ],
       "expo-asset",
       "expo-image"
     ],
