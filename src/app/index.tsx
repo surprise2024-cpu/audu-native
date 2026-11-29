@@ -1,45 +1,44 @@
+import { useRouter } from "expo-router";
 import { CircleHelp, Mic } from "lucide-react-native";
 import { useState } from "react";
-
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-
-import VoiceNoteCard from "@/components/VoiceNoteCard";
-import { sampleRecordings } from "@/data/sampleRecordings";
-
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ConfirmModal from "@/components/ConfirmModal";
 import EmptyState from "@/components/EmptyState";
+import NameModal from "@/components/NameModal";
 import RecordingMenu, { type MenuPosition } from "@/components/RecordingMenu";
 import SearchInput from "@/components/SearchInput";
+import VoiceNoteCard from "@/components/VoiceNoteCard";
 import { Colors } from "@/constants/color";
 import { FontSize, Radius, Spacing } from "@/constants/theme";
-
-import ConfirmModal from "@/components/ConfirmModal";
-import NameModal from "@/components/NameModal";
-import type { VoiceNote } from "@/types/voiceNote";
-import { useRouter } from "expo-router";
-
 import useAudioRecording from "@/hooks/useAudioRecording";
+import { useVoiceNotes } from "@/hooks/useVoiceNotes";
+import type { VoiceNote } from "@/types/voiceNote";
 
 export default function HomeScreen() {
   const router = useRouter();
 
   const { isRequesting, requestPermission } = useAudioRecording();
+  const { recordings, isLoading, rename, remove } = useVoiceNotes();
 
   const [search, setSearch] = useState("");
-  const [recordings, setRecordings] = useState(sampleRecordings);
+  const [selectedNote, setSelectedNote] = useState<VoiceNote | null>(null);
+  const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const filteredRecordings = recordings.filter((note) =>
     note.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-
-  const [selectedNote, setSelectedNote] = useState<VoiceNote | null>(null);
-
-  const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
-
-  const [showMenu, setShowMenu] = useState(false);
-  const [showRenameModal, setShowRenameModal] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   function handleMenuPress(note: VoiceNote, position: MenuPosition) {
     setSelectedNote(note);
@@ -53,19 +52,16 @@ export default function HomeScreen() {
 
   function handleRenamePress() {
     if (!selectedNote) return;
-
     setShowRenameModal(true);
   }
 
   function handleSharePress() {
     if (!selectedNote) return;
-
     console.log("Share:", selectedNote.name);
   }
 
   function handleDeletePress() {
     if (!selectedNote) return;
-
     setShowDeleteModal(true);
   }
 
@@ -77,23 +73,17 @@ export default function HomeScreen() {
     }
   }
 
-  function handleRename(name: string) {
+  async function handleRename(name: string) {
     if (!selectedNote) return;
 
-    setRecordings((previous) =>
-      previous.map((note) =>
-        note.id === selectedNote.id
-          ? {
-              ...note,
-              name,
-              updatedAt: new Date().toISOString(),
-            }
-          : note,
-      ),
-    );
-
-    setShowRenameModal(false);
-    setSelectedNote(null);
+    try {
+      await rename(selectedNote.id, name);
+      setShowRenameModal(false);
+      setSelectedNote(null);
+    } catch (error) {
+      console.error("Renaming recording failed:", error);
+      Alert.alert("Rename failed", "The recording could not be renamed.");
+    }
   }
 
   function handleCancelRename() {
@@ -101,15 +91,17 @@ export default function HomeScreen() {
     setSelectedNote(null);
   }
 
-  function handleDelete() {
+  async function handleDelete() {
     if (!selectedNote) return;
 
-    setRecordings((previous) =>
-      previous.filter((note) => note.id !== selectedNote.id),
-    );
-
-    setShowDeleteModal(false);
-    setSelectedNote(null);
+    try {
+      await remove(selectedNote.id);
+      setShowDeleteModal(false);
+      setSelectedNote(null);
+    } catch (error) {
+      console.error("Deleting recording failed:", error);
+      Alert.alert("Delete failed", "The recording could not be deleted.");
+    }
   }
 
   function handleCancelDelete() {
@@ -137,7 +129,6 @@ export default function HomeScreen() {
       <View style={styles.content}>
         <View style={styles.heading}>
           <Text style={styles.title}>Your recordings</Text>
-
           <Text style={styles.subtitle}>Capture what matters.</Text>
         </View>
 
@@ -166,9 +157,13 @@ export default function HomeScreen() {
             />
           )}
           ListEmptyComponent={
-            <EmptyState
-              variant={recordings.length === 0 ? "recordings" : "search"}
-            />
+            isLoading ? (
+              <View />
+            ) : (
+              <EmptyState
+                variant={recordings.length === 0 ? "recordings" : "search"}
+              />
+            )
           }
         />
       </View>
@@ -187,6 +182,7 @@ export default function HomeScreen() {
           <Mic size={28} color={Colors.surface} />
         </Pressable>
       </View>
+
       <RecordingMenu
         visible={showMenu}
         position={menuPosition}
@@ -195,6 +191,7 @@ export default function HomeScreen() {
         onShare={handleSharePress}
         onDelete={handleDeletePress}
       />
+
       <NameModal
         visible={showRenameModal}
         mode="rename"
