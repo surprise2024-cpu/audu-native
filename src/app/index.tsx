@@ -1,16 +1,3 @@
-import { useRouter } from "expo-router";
-import { CircleHelp, Mic } from "lucide-react-native";
-import { useState } from "react";
-import {
-  Alert,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-
 import ConfirmModal from "@/components/ConfirmModal";
 import EmptyState from "@/components/EmptyState";
 import NameModal from "@/components/NameModal";
@@ -18,10 +5,16 @@ import RecordingMenu, { type MenuPosition } from "@/components/RecordingMenu";
 import SearchInput from "@/components/SearchInput";
 import VoiceNoteCard from "@/components/VoiceNoteCard";
 import { Colors } from "@/constants/color";
-import { FontSize, Radius, Spacing } from "@/constants/theme";
 import useAudioRecording from "@/hooks/useAudioRecording";
 import { useVoiceNotes } from "@/hooks/useVoiceNotes";
+import { homeStyles as styles } from "@/styles/homeStyles";
 import type { VoiceNote } from "@/types/voiceNote";
+import { shareAudioFile } from "@/utils/shareAudioFile";
+import { useRouter } from "expo-router";
+import { CircleHelp, Mic } from "lucide-react-native";
+import { useState } from "react";
+import { Alert, FlatList, Pressable, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -55,9 +48,20 @@ export default function HomeScreen() {
     setShowRenameModal(true);
   }
 
-  function handleSharePress() {
+  async function handleSharePress() {
     if (!selectedNote) return;
-    console.log("Share:", selectedNote.name);
+
+    try {
+      await shareAudioFile(selectedNote.uri, selectedNote.name);
+    } catch (error) {
+      console.error("Sharing recording failed:", error);
+      Alert.alert(
+        "Share failed",
+        error instanceof Error
+          ? error.message
+          : "The recording could not be shared.",
+      );
+    }
   }
 
   function handleDeletePress() {
@@ -209,82 +213,3 @@ export default function HomeScreen() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-  },
-  headerButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logo: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: Colors.primary,
-    letterSpacing: -1.5,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
-    gap: Spacing.lg,
-  },
-  heading: {
-    gap: Spacing.xs,
-  },
-  title: {
-    fontSize: FontSize.xxl,
-    fontWeight: "700",
-    color: Colors.text,
-  },
-  subtitle: {
-    fontSize: FontSize.sm,
-    color: Colors.textSecondary,
-  },
-  recordings: {
-    flex: 1,
-  },
-  recordingList: {
-    gap: Spacing.md,
-    paddingBottom: Spacing.sm,
-    paddingHorizontal: 2,
-    paddingTop: 2,
-  },
-  emptyList: {
-    flexGrow: 1,
-  },
-  footer: {
-    alignItems: "center",
-    paddingVertical: Spacing.lg,
-  },
-  recordButton: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    elevation: 4,
-    shadowColor: Colors.primary,
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-});
