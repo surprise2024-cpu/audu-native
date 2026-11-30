@@ -44,6 +44,16 @@ Audu Native allows users to record, play, manage and share voice notes. Recordin
 
 ## Getting Started
 
+### Download APK
+
+Install Notify on your Android device using the APK from the Expo build page:
+
+[Google Drive](https://drive.google.com/file/d/1cEsqk5b7EmsVC8kBfjfIonZXkU74rvY5/view?usp=sharing)
+
+Open the link, download the APK and install it on your Android device.
+
+Note: Android may request permission to install an application from outside the Google Play Store.
+
 ### Prerequisites
 
 Ensure you have the following installed:
