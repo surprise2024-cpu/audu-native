@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Alert, BackHandler, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -30,6 +30,7 @@ export default function RecordingScreen() {
   const {
     isBusy,
     duration,
+    metering,
     startRecording,
     pauseRecording,
     resumeRecording,
@@ -55,6 +56,11 @@ export default function RecordingScreen() {
   const displayedDuration = isStopped ? finalDuration : duration;
   const canPauseResume = !isBusy && (isRecording || isPaused);
 
+  const [waveformLevels, addWaveformLevel] = useReducer(
+    (levels: number[], level: number) => [...levels.slice(-27), level],
+    [],
+  );
+
   useEffect(() => {
     if (hasStartedRef.current) return;
 
@@ -72,6 +78,18 @@ export default function RecordingScreen() {
     if (isBusy || isSaving || isStarting) return;
     setShowDiscardModal(true);
   }, [isBusy, isSaving, isStarting]);
+
+  useEffect(() => {
+    if (status !== "recording") return;
+
+    if (typeof metering !== "number" || !Number.isFinite(metering)) {
+      return;
+    }
+
+    const normalizedLevel = Math.max(0, Math.min(1, (metering + 60) / 60));
+
+    addWaveformLevel(normalizedLevel);
+  }, [metering, status]);
 
   useFocusEffect(
     useCallback(() => {
@@ -234,7 +252,7 @@ export default function RecordingScreen() {
 
         <Text style={styles.timer}>{formatDuration(displayedDuration)}</Text>
 
-        <AudioWaveform height={100} />
+        <AudioWaveform levels={waveformLevels} height={100} barCount={28} />
       </View>
 
       <RecordingControls
