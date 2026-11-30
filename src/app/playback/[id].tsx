@@ -1,8 +1,7 @@
+import Slider from "@react-native-community/slider";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Text, View } from "react-native";
-
-import Slider from "@react-native-community/slider";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AudioControls from "@/components/AudioControls";
@@ -14,6 +13,7 @@ import RecordingMenu, { type MenuPosition } from "@/components/RecordingMenu";
 import ScreenHeader from "@/components/ScreenHeader";
 
 import { Colors } from "@/constants/color";
+import { useAudioPlayback } from "@/hooks/useAudioPlayback";
 import {
   deleteVoiceNote,
   getVoiceNotes,
@@ -25,8 +25,6 @@ import { deleteAudioFile } from "@/utils/audioFile";
 import { formatDuration } from "@/utils/formatDuration";
 import { formatDate } from "@/utils/formateDate";
 
-const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-
 const waveformLevels = [
   0.18, 0.32, 0.56, 0.76, 0.42, 0.9, 0.62, 0.36, 0.58, 0.3, 0.16,
 ];
@@ -37,18 +35,25 @@ export default function PlaybackScreen() {
 
   const [note, setNote] = useState<VoiceNote | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [position, setPosition] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(1);
 
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  const duration = note?.duration ?? 0;
-  const hasEnded = position >= duration;
-  const isPlaybackActive = isPlaying && !hasEnded;
+  const {
+    position,
+    duration,
+    isPlaying,
+    isLoaded,
+    playbackSpeed,
+    error,
+    togglePlayback,
+    seek,
+    skip,
+    changeSpeed,
+    pause,
+  } = useAudioPlayback(note?.uri ?? null, note?.duration ?? 0);
 
   useEffect(() => {
     let isMounted = true;
@@ -74,61 +79,18 @@ export default function PlaybackScreen() {
     };
   }, [id]);
 
-  useEffect(() => {
-    if (!isPlaybackActive || duration <= 0) return;
-
-    const interval = setInterval(() => {
-      setPosition((previous) =>
-        Math.min(previous + 0.25 * playbackSpeed, duration),
-      );
-    }, 250);
-
-    return () => clearInterval(interval);
-  }, [isPlaybackActive, playbackSpeed, duration]);
-
-  function handleSeek(value: number) {
-    if (hasEnded) setIsPlaying(false);
-    setPosition(Math.max(0, Math.min(value, duration)));
-  }
-
-  function handlePlayPause() {
-    if (duration <= 0) return;
-
-    if (hasEnded) {
-      setPosition(0);
-      setIsPlaying(true);
-      return;
-    }
-
-    setIsPlaying((previous) => !previous);
-  }
-
-  function handleRewind() {
-    if (hasEnded) setIsPlaying(false);
-    setPosition((previous) => Math.max(0, previous - 10));
-  }
-
-  function handleForward() {
-    setPosition((previous) => Math.min(duration, previous + 10));
-  }
-
-  function handleSpeedChange() {
-    setPlaybackSpeed((previous) => {
-      const currentIndex = PLAYBACK_SPEEDS.indexOf(previous);
-      return PLAYBACK_SPEEDS[(currentIndex + 1) % PLAYBACK_SPEEDS.length];
-    });
-  }
-
   function handleMenuPress(position: MenuPosition) {
     setMenuPosition(position);
     setShowMenu(true);
   }
 
   function handleRenamePress() {
+    setShowMenu(false);
     setShowRenameModal(true);
   }
 
   function handleSharePress() {
+    setShowMenu(false);
     if (note) console.log("Share:", note.name);
   }
 
@@ -156,7 +118,7 @@ export default function PlaybackScreen() {
   async function handleDelete() {
     if (!note) return;
 
-    setIsPlaying(false);
+    pause();
 
     try {
       await deleteVoiceNote(note.id);
@@ -204,7 +166,10 @@ export default function PlaybackScreen() {
     <SafeAreaView style={styles.container}>
       <ScreenHeader
         title="Now playing"
-        onBack={() => router.back()}
+        onBack={() => {
+          pause();
+          router.back();
+        }}
         onMenuPress={handleMenuPress}
       />
 
@@ -219,6 +184,16 @@ export default function PlaybackScreen() {
           </Text>
           <Text style={styles.date}>{formatDate(note.createdAt)}</Text>
         </View>
+
+        {!isLoaded && !error ? (
+          <Text style={styles.date}>Loading audio...</Text>
+        ) : null}
+
+        {error ? (
+          <Text style={styles.date}>
+            Unable to load audio. Please try again.
+          </Text>
+        ) : null}
       </View>
 
       <View style={styles.footer}>
@@ -226,29 +201,30 @@ export default function PlaybackScreen() {
           <Slider
             style={styles.slider}
             minimumValue={0}
-            maximumValue={note.duration}
-            value={position}
+            maximumValue={Math.max(duration, 0)}
+            value={Math.min(position, duration)}
             step={0}
-            onValueChange={handleSeek}
+            onValueChange={(value) => void seek(value)}
             minimumTrackTintColor={Colors.primary}
             maximumTrackTintColor={Colors.border}
             thumbTintColor={Colors.primary}
+            disabled={!isLoaded || duration <= 0}
             accessibilityLabel="Playback position"
           />
 
           <View style={styles.timestamps}>
             <Text style={styles.time}>{formatDuration(position)}</Text>
-            <Text style={styles.time}>{formatDuration(note.duration)}</Text>
+            <Text style={styles.time}>{formatDuration(duration)}</Text>
           </View>
         </View>
 
         <AudioControls
-          isPlaying={isPlaybackActive}
+          isPlaying={isPlaying}
           playbackSpeed={playbackSpeed}
-          onPlayPause={handlePlayPause}
-          onRewind={handleRewind}
-          onForward={handleForward}
-          onSpeedChange={handleSpeedChange}
+          onPlayPause={togglePlayback}
+          onRewind={() => skip(-10)}
+          onForward={() => skip(10)}
+          onSpeedChange={changeSpeed}
         />
       </View>
 
@@ -258,7 +234,10 @@ export default function PlaybackScreen() {
         onClose={() => setShowMenu(false)}
         onRename={handleRenamePress}
         onShare={handleSharePress}
-        onDelete={() => setShowDeleteModal(true)}
+        onDelete={() => {
+          setShowMenu(false);
+          setShowDeleteModal(true);
+        }}
       />
 
       <NameModal
